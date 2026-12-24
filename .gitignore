@@ -1,0 +1,16 @@
+node_modules
+dist
+
+# Keys and other local settings
+.env
+.env.*
+!.env.example
+.claude/
+
+# Firebase cache and logs
+.firebase/
+*.log
+
+# System files
+.DS_Store
+Thumbs.db

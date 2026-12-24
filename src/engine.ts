@@ -1,0 +1,235 @@
+/** Solid modelling: turns primitives into watertight parts with a working switch socket. */
+import type { Manifold as M, ManifoldToplevel, Vec3 } from 'manifold-3d';
+import { SLOTS, type FidgetSpec, type PartId, type Slot } from './spec.ts';
+import { buildCritter, type Critter, type Part } from './critter.ts';
+import { compile, dot, type Prim, type Sdf } from './geom-math.ts';
+import { CAP_Z, CHAMBER_DEPTH, CLEARANCE, MX, type Fit } from './switch.ts';
+
+export type Quality = 'thumb' | 'draft' | 'fine';
+const EDGE: Record<Quality, number> = { thumb: 1.9, draft: 1.25, fine: 0.7 };
+const SEG: Record<Quality, number> = { thumb: 16, draft: 24, fine: 40 };
+
+export interface PartSolid { id: PartId; whole: M; regions: { slot: Slot; solid: M }[]; droppedVolume: number }
+export interface Solids { cap: PartSolid; base: PartSolid; ground: number; dispose(): void }
+export interface MeshData { part: PartId; slot: Slot; positions: Float32Array; normals: Float32Array; indices: Uint32Array }
+
+/** WASM objects are not garbage collected, so every intermediate goes in a bag. */
+export class Bag {
+  private items = new Set<M>();
+  add<T extends M>(m: T): T { this.items.add(m); return m; }
+  dispose() { for (const m of this.items) m.delete(); this.items.clear(); }
+}
+
+function primSolid(w: ManifoldToplevel, bag: Bag, p: Prim, seg: number): M {
+  const { Manifold } = w;
+  if (p.k === 'ell') {
+    const [u, v, n] = p.axes ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    const s = bag.add(Manifold.sphere(1, p.n > 2 || Math.max(...p.r) > 2.5 ? seg * 2 : seg));
+    return bag.add(s.warp((q: Vec3) => {
+      const k = p.n === 2 ? 1 : (Math.abs(q[0]) ** p.n + Math.abs(q[1]) ** p.n + Math.abs(q[2]) ** p.n) ** (-1 / p.n);
+      const a = q[0] * k * p.r[0], b = q[1] * k * p.r[1], c = q[2] * k * p.r[2];
+      for (let i = 0; i < 3; i++) q[i] = p.c[i] + u[i] * a + v[i] * b + n[i] * c;
+    }));
+  }
+  if (p.k === 'tri') return bag.add(Manifold.hull([p.a, p.b, p.c].map((c) => bag.add(bag.add(Manifold.sphere(p.r, seg)).translate(c)))));
+  if (p.k === 'cone') {
+    const a = bag.add(bag.add(Manifold.sphere(p.ra, seg)).translate(p.a));
+    const b = bag.add(bag.add(Manifold.sphere(p.rb, seg)).translate(p.b));
+    const h = bag.add(Manifold.hull([a, b]));
+    if (!p.flat) return h;
+    const { n, s } = p.flat;
+    return bag.add(h.warp((q: Vec3) => {
+      const t = dot([q[0] - p.a[0], q[1] - p.a[1], q[2] - p.a[2]], n) * (s - 1);
+      for (let i = 0; i < 3; i++) q[i] += n[i] * t;
+    }));
+  }
+  throw new Error('box primitives are only used in smooth bodies');
+}
+
+function bounds(part: Part, pad: number) {
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (const c of [...part.prims, ...part.details.flatMap((d) => d.prims.map((p) => compile(p)))]) {
+    for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], c.c[i] - c.R - pad); hi[i] = Math.max(hi[i], c.c[i] + c.R + pad); }
+  }
+  return { min: lo as Vec3, max: hi as Vec3 };
+}
+
+/** Is there any of the moving part within CLEARANCE at any point of its travel, or on its way out? */
+/** Extra room below a fully pressed button, so its sharp rim clears at any mesh quality. */
+const UNDER = 0.4;
+/** Rims around the button thinner than this are trimmed to a blunt, printable edge. */
+const MIN_RIM = 1.15;
+function sweptCap(cap: Sdf): Sdf {
+  const f: Sdf = (x, y, z) => Math.max(cap(x, y, z), CAP_Z - z);
+  const down = MX.travel + UNDER;
+  return (x, y, z) => {
+    let d = 1e3;
+    for (let i = 0; i <= 4; i++) d = Math.min(d, f(x, y, z + down * i / 4));
+    // Anything the cap would hit while being lifted straight off.
+    for (let t = 2.4; z - t > CAP_Z - 1; t += 2.4) d = Math.min(d, f(x, y, z - t));
+    return d - CLEARANCE;
+  };
+}
+
+function box(w: ManifoldToplevel, bag: Bag, sx: number, sy: number, z0: number, z1: number, x = 0, y = 0) {
+  return bag.add(bag.add(w.Manifold.cube([sx, sy, z1 - z0], true)).translate([x, y, (z0 + z1) / 2]));
+}
+
+/** Everything removed from the body so an MX switch drops in from above and clips. */
+function socket(w: ManifoldToplevel, bag: Bag, fit: Fit): M {
+  const hole = MX.cutout + fit.hole;
+  const pocket = MX.flange + 0.8;
+  return bag.add(w.Manifold.union([
+    box(w, bag, pocket, pocket, 0, 12),
+    box(w, bag, hole, hole, -MX.plate - 0.01, 0.01),
+    box(w, bag, 15.8, 15.8, -CHAMBER_DEPTH, -MX.plate),
+    // Slots for a switch puller or a flat screwdriver.
+    box(w, bag, 5, pocket + 2.6, 0, 12),
+  ]));
+}
+
+/** Everything removed from the pressed part: room for the switch housing. */
+function capCavity(w: ManifoldToplevel, bag: Bag, fit: Fit): M {
+  const inner = MX.flange + 1.4;
+  const roof = MX.housingTop + MX.travel + 0.6;
+  // Rounded corners keep the walls even where a small head curves in.
+  const c = inner / 2 - 2;
+  const room = bag.add(w.Manifold.hull([[c, c], [-c, c], [c, -c], [-c, -c]].map(([x, y]) => bag.add(bag.add(w.Manifold.cylinder(roof - CAP_Z + 5, 2, 2, 24)).translate([x, y, CAP_Z - 5])))));
+  const post = bag.add(bag.add(w.Manifold.cylinder(roof - CAP_Z + 6, 2.8, 2.8, 48)).translate([0, 0, CAP_Z - 5.5]));
+  return bag.add(bag.add(room.subtract(post)).add(cross(w, bag, fit, CAP_Z - 1, CAP_Z + 4.1)));
+}
+function cross(w: ManifoldToplevel, bag: Bag, fit: Fit, z0: number, z1: number): M {
+  const L = MX.crossLength + 0.05 + fit.stem;
+  return bag.add(box(w, bag, L, MX.crossX + fit.stem, z0, z1).add(box(w, bag, MX.crossY + fit.stem, L, z0, z1)));
+}
+
+function finish(w: ManifoldToplevel, bag: Bag, part: Part, cuts: { above: number; remove: M[] }, q: Quality, edge: number): PartSolid {
+  const { Manifold } = w;
+  const sdf = part.skin;
+  const b = bounds(part, 1.5);
+  b.min[2] = Math.max(b.min[2], cuts.above - 2.5);
+  const skin = bag.add(Manifold.levelSet((p) => -sdf(p[0], p[1], p[2]), b, edge));
+  const details = part.details.map((d) => ({ slot: d.color, solid: bag.add(Manifold.union(d.prims.map((p) => primSolid(w, bag, p, SEG[q])))) }));
+
+  let whole = bag.add(Manifold.union([skin, ...details.map((d) => d.solid)]));
+  whole = bag.add(whole.trimByPlane([0, 0, 1], cuts.above));
+  const remove = bag.add(Manifold.union(cuts.remove));
+  whole = bag.add(whole.subtract(remove));
+  // The moving part can slice a tail tip or ear clean off. Keep only what is attached.
+  const pieces = whole.decompose().map((m) => bag.add(m)).sort((x, y) => y.volume() - x.volume());
+  let droppedVolume = 0;
+  if (pieces.length > 1) {
+    droppedVolume = pieces.slice(1).reduce((s, m) => s + m.volume(), 0);
+    whole = pieces[0];
+  }
+
+  // Split into colours. Later details win where they overlap; the pieces fit together exactly.
+  const bySlot = new Map<Slot, M[]>();
+  let rest = whole;
+  for (const d of [...details].reverse()) {
+    const [inside, outside] = rest.split(d.solid).map((m) => bag.add(m));
+    if (!inside.isEmpty()) bySlot.set(d.slot, [...(bySlot.get(d.slot) ?? []), inside]);
+    rest = outside;
+  }
+  bySlot.set(part.color, [...(bySlot.get(part.color) ?? []), rest]);
+  const regions = SLOTS.filter((s) => bySlot.has(s)).map((slot) => {
+    const list = bySlot.get(slot)!;
+    return { slot, solid: list.length === 1 ? list[0] : bag.add(Manifold.union(list)) };
+  }).filter((r) => r.solid.volume() > 0.01);
+  return { id: part.id, whole, regions, droppedVolume };
+}
+
+export function buildSolids(w: ManifoldToplevel, spec: FidgetSpec, fit: Fit, q: Quality): Solids {
+  const bag = new Bag();
+  try {
+    const critter: Critter = buildCritter(spec);
+    // Smaller models get a finer grid, so they keep the same detail.
+    const edge = EDGE[q] * Math.min(1, Math.max(0.6, critter.scale));
+    const cap = finish(w, bag, critter.cap, { above: CAP_Z, remove: [capCavity(w, bag, fit)] }, q, edge);
+
+    const swept = sweptCap(critter.cap.all);
+    // Far from the body there is nothing to cut, so skip the expensive part.
+    const body = critter.base.all, skip = edge * 4;
+    const bb = bounds(critter.base, 1), cb = bounds(critter.cap, CLEARANCE + 1);
+    const lo: Vec3 = [Math.max(bb.min[0], cb.min[0]), Math.max(bb.min[1], cb.min[1]), CAP_Z - MX.travel - UNDER - CLEARANCE - 1.5];
+    const hi: Vec3 = [Math.min(bb.max[0], cb.max[0]), Math.min(bb.max[1], cb.max[1]), Math.max(bb.max[2], 6) + 2];
+    const cut = bag.add(w.Manifold.levelSet((p) => {
+      const out = body(p[0], p[1], p[2]);
+      if (out > skip) return -1;
+      const gap = swept(p[0], p[1], p[2]);
+      // Distance to the cut plus distance to the outside is how thick the rim is here.
+      return -Math.min(gap, gap - Math.min(0, out) - MIN_RIM);
+    }, { min: lo, max: hi }, edge * 0.85));
+    const base = finish(w, bag, critter.base, { above: critter.ground, remove: [socket(w, bag, fit), cut] }, q, edge);
+    return { cap, base, ground: critter.ground, dispose: () => bag.dispose() };
+  } catch (e) {
+    bag.dispose();
+    throw e;
+  }
+}
+
+/** Meshes for display. `section` slices the model open at that x. */
+export function toMeshes(s: Solids, section: number | null = null): MeshData[] {
+  const out: MeshData[] = [];
+  const bag = new Bag();
+  for (const part of [s.cap, s.base]) for (const r of part.regions) {
+    const m = section === null ? r.solid : bag.add(r.solid.trimByPlane([-1, 0, 0], -section));
+    if (m.isEmpty()) continue;
+    const mesh = bag.add(m.calculateNormals(42)).getMesh();
+    const n = mesh.vertProperties.length / mesh.numProp;
+    const positions = new Float32Array(n * 3), normals = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) {
+      positions[i * 3 + j] = mesh.vertProperties[i * mesh.numProp + j];
+      normals[i * 3 + j] = mesh.vertProperties[i * mesh.numProp + 3 + j];
+    }
+    out.push({ part: part.id, slot: r.slot, positions, normals, indices: new Uint32Array(mesh.triVerts) });
+  }
+  bag.dispose();
+  return out;
+}
+
+/** Position-only triangles for file export, with vertices shared so the mesh is watertight. */
+export function rawMesh(m: M): { v: Float32Array; t: Uint32Array } {
+  const mesh = m.getMesh();
+  const n = mesh.vertProperties.length / mesh.numProp;
+  const map = new Uint32Array(n).map((_, i) => i);
+  mesh.mergeFromVert?.forEach((from, i) => { map[from] = mesh.mergeToVert[i]; });
+  const index = new Int32Array(n).fill(-1);
+  const v: number[] = [];
+  const t = new Uint32Array(mesh.triVerts.length);
+  mesh.triVerts.forEach((raw, i) => {
+    const k = map[raw];
+    if (index[k] < 0) {
+      index[k] = v.length / 3;
+      for (let j = 0; j < 3; j++) v.push(mesh.vertProperties[k * mesh.numProp + j]);
+    }
+    t[i] = index[k];
+  });
+  return { v: new Float32Array(v), t };
+}
+
+/**
+ * A small coupon to dial in the fit before printing the animal: one switch
+ * hole at the current setting and three stem posts, a notch looser each time.
+ */
+export function buildFitTest(w: ManifoldToplevel, fit: Fit): { solid: M; dispose(): void } {
+  const bag = new Bag();
+  const frameH = 6;
+  let block = box(w, bag, 21, 21, -frameH, 0);
+  block = bag.add(block.subtract(bag.add(w.Manifold.union([
+    box(w, bag, MX.cutout + fit.hole, MX.cutout + fit.hole, -MX.plate - 0.01, 1),
+    box(w, bag, 15.8, 15.8, -frameH - 1, -MX.plate),
+  ]))));
+  const strip = [box(w, bag, 36, 12.5, -frameH, -frameH + 1.6, 0, 15.75)];
+  const holes: M[] = [];
+  [-0.05, 0, 0.05].forEach((d, i) => {
+    const x = (i - 1) * 12;
+    strip.push(bag.add(bag.add(w.Manifold.cylinder(6, 2.8, 2.8, 48)).translate([x, 17, -frameH])));
+    holes.push(bag.add(cross(w, bag, { ...fit, stem: fit.stem + d }, -frameH + 1.8, 2).translate([x, 17, 0])));
+    // One, two or three notches tell the posts apart.
+    for (let k = 0; k <= i; k++) holes.push(box(w, bag, 0.8, 1.6, -frameH - 1, 0, x - 1.5 + k * 1.5, 22));
+  });
+  const solid = bag.add(bag.add(w.Manifold.union([block, ...strip])).subtract(bag.add(w.Manifold.union(holes))));
+  return { solid, dispose: () => bag.dispose() };
+}
+
