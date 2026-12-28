@@ -35,6 +35,35 @@ With the first two ways, the credentials stay on the local server and never reac
 
 The app uses `claude-opus-5-6`, which requires 30-day data retention. If Claude's safety filter declines a request, the API automatically retries it on another Claude model (`fallbacks: "default"` in `src/claude.ts`).
 
+## Fidget Club
+
+A phone web app at `/play/` that counts clicks, with clubs and a leaderboard, and an admin page at `/admin/`. For now it counts by listening through the microphone. Sound is analysed on the phone and never stored or sent.
+
+### Run it locally
+
+```
+npm run emulators   # local sign-in and database, needs Java. Data is gone when it stops
+npm run dev         # then open http://localhost:5173/play/ or http://localhost:5173/admin/
+npm run test:rules  # security rules. Stop the emulators first
+```
+
+The development server only ever talks to the emulators, and offers test accounts, including an admin.
+
+### The live site
+
+The `fidget-baker` project has its database (`nam5`, United States) and security rules. Two things are done by hand in the [Firebase console](https://console.firebase.google.com/project/fidget-baker):
+
+1. Under Authentication, turn on Google sign-in.
+2. Under Firestore Database, add a collection `admins` with a document whose ID is your Google email address, in lower case. It needs no fields.
+
+After changing `firestore.rules`, run `firebase deploy --only firestore`. The deploy scripts only update the site.
+
+The site reads its Firebase settings from Hosting, so there are none in the code.
+
+### Limits
+
+`firestore.rules` only accepts clicks on your own unblocked fidget, at most 12 a second since the last save. That stops made-up scores, but not someone playing a recording of clicks.
+
 ## Code map
 
 | File | What it does |
@@ -49,6 +78,10 @@ The app uses `claude-opus-5-6`, which requires 30-day data retention. If Claude'
 | `src/claude.ts` | Asks Claude for a design, from the local server or the browser |
 | `server/ai.ts` | Local endpoint, for credentials kept on this computer |
 | `src/offline.ts` | Photo colours and simple requests without Claude |
+| `src/club/detector.ts` | Learns a fidget's sound and picks its clicks out of the microphone |
+| `src/club/store.ts` | Everything Fidget Club reads and writes |
+| `src/club/play.ts`, `src/club/admin.ts` | The phone app and the admin page |
+| `firestore.rules` | Who may read and write what |
 
 ## Safety
 

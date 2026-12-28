@@ -8,13 +8,16 @@
     "build": "tsc --noEmit && vite build",
     "start": "vite build && vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "emulators": "npx -y firebase-tools@14 emulators:start --project demo-fidget-baker --only auth,firestore",
+    "test:rules": "npx -y firebase-tools@14 emulators:exec --project demo-rules --only firestore \"vitest run tests/rules.test.ts\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/fredoka": "^5.3.1",
     "@fontsource-variable/nunito": "^5.3.1",
     "fflate": "^0.8.4",
+    "firebase": "^13.5.1",
     "manifold-3d": "^4.0.0",
     "three": "^0.188.0"
   },

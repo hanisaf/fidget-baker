@@ -1,0 +1,97 @@
+rules_version = '2';
+
+// Collections
+//   admins/{email}                 Added by hand in the Firebase console. Being listed makes you an admin.
+//   users/{uid}                    name, clubId, clicks, lastFidget, lastSync
+//   fidgets/{id}                   owner, name, character, sound, clicks, blocked
+//   clubs/{id}                     name, about, open
+//   clubs/{id}/members/{uid}       name, clicks made while in the club. The leaderboard.
+//
+// Clicks are only ever added by one batch that raises the user, one of their fidgets and their
+// club row by the same amount, no faster than a person can press.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && request.auth.token.get('email_verified', false) == true
+        && exists(/databases/$(db)/documents/admins/$(request.auth.token.email));
+    }
+    function text(v, lo, hi) { return v is string && v.size() >= lo && v.size() <= hi; }
+    function userPath(uid) { return /databases/$(db)/documents/users/$(uid); }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function added() { return request.resource.data.clicks - resource.data.clicks; }
+    // How many clicks this batch adds to the user.
+    function userAdded(uid) { return getAfter(userPath(uid)).data.clicks - get(userPath(uid)).data.clicks; }
+
+    match /admins/{email} {
+      allow get: if signedIn() && request.auth.token.get('email', '') == email;
+    }
+
+    match /users/{uid} {
+      function me() { return signedIn() && request.auth.uid == uid; }
+      function countsClicks() {
+        let n = added();
+        let id = request.resource.data.lastFidget;
+        let path = /databases/$(db)/documents/fidgets/$(id);
+        let ms = request.time.toMillis() - resource.data.lastSync.toMillis();
+        return changed().hasOnly(['clicks', 'lastFidget', 'lastSync'])
+          && n is int && n > 0 && n <= 600 && n * 1000 <= ms * 12
+          && request.resource.data.lastSync == request.time
+          && get(path).data.owner == uid && get(path).data.blocked == false
+          && getAfter(path).data.clicks - get(path).data.clicks == n;
+      }
+      allow get: if me() || isAdmin();
+      allow create: if me()
+        && request.resource.data.keys().hasOnly(['name', 'clubId', 'clicks', 'lastFidget', 'lastSync'])
+        && text(request.resource.data.name, 1, 24)
+        && request.resource.data.clubId == null && request.resource.data.clicks == 0
+        && request.resource.data.lastFidget == null && request.resource.data.lastSync == request.time;
+      allow update: if me() && (countsClicks()
+        || (changed().hasOnly(['name', 'clubId']) && text(request.resource.data.name, 1, 24)
+          && (request.resource.data.clubId == null || text(request.resource.data.clubId, 1, 64))));
+    }
+
+    match /fidgets/{id} {
+      function mine() { return signedIn() && resource.data.owner == request.auth.uid; }
+      function shape(d) {
+        return text(d.name, 1, 30) && text(d.character, 1, 20) && (d.sound == null || d.sound is map);
+      }
+      allow read: if mine() || isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['owner', 'name', 'character', 'sound', 'clicks', 'blocked', 'created'])
+        && shape(request.resource.data) && request.resource.data.owner == request.auth.uid
+        && request.resource.data.clicks == 0 && request.resource.data.blocked == false
+        && request.resource.data.created == request.time;
+      allow update: if (isAdmin() && changed().hasOnly(['blocked']) && request.resource.data.blocked is bool)
+        || (mine() && changed().hasOnly(['name', 'character', 'sound']) && shape(request.resource.data))
+        || (mine() && changed().hasOnly(['clicks']) && added() > 0
+          && added() == userAdded(request.auth.uid)
+          && getAfter(userPath(request.auth.uid)).data.lastFidget == id);
+      allow delete: if mine() || isAdmin();
+    }
+
+    match /clubs/{id} {
+      function shape(d) {
+        return d.keys().hasOnly(['name', 'about', 'open', 'created']) && text(d.name, 1, 40) && text(d.about, 0, 200) && d.open is bool;
+      }
+      allow read: if signedIn();
+      allow create, update: if isAdmin() && shape(request.resource.data);
+      allow delete: if isAdmin();
+
+      match /members/{uid} {
+        function me() { return signedIn() && request.auth.uid == uid; }
+        function user() { return getAfter(userPath(uid)).data; }
+        allow read: if signedIn();
+        allow create: if me()
+          && request.resource.data.keys().hasOnly(['name', 'clicks', 'joined'])
+          && request.resource.data.clicks == 0 && request.resource.data.joined == request.time
+          && request.resource.data.name == user().name && user().clubId == id
+          && get(/databases/$(db)/documents/clubs/$(id)).data.open == true;
+        allow update: if me() && user().clubId == id
+          && ((changed().hasOnly(['name']) && request.resource.data.name == user().name)
+            || (changed().hasOnly(['clicks']) && added() > 0 && added() == userAdded(uid)));
+        allow delete: if me() || isAdmin();
+      }
+    }
+  }
+}
