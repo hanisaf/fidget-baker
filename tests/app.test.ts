@@ -43,13 +43,24 @@ test('STL files start at the bed and match the solid', () => {
   s.dispose();
 });
 
-test('fit test is one solid piece', () => {
+test('fit test is a frame and three bridges, all on the bed', () => {
   const t = buildFitTest(w, DEFAULT_FIT);
   expect(t.solid.status()).toBe('NoError');
   const parts = t.solid.decompose();
-  expect(parts.length).toBe(1);
-  parts.forEach((p) => p.delete());
+  expect(parts.length).toBe(4);
+  for (const p of parts) { expect(p.boundingBox().min[2]).toBeCloseTo(-6, 3); p.delete(); }
   t.dispose();
+});
+
+test('the button grips the stem with a split post', () => {
+  const s = buildSolids(w, cat, DEFAULT_FIT, 'thumb');
+  const solidAt = (x: number, y: number, z: number) => { const c = w.Manifold.cube([0.02, 0.02, 0.02], true).translate([x, y, z]), i = c.intersect(s.cap.whole), v = i.volume(); c.delete(); i.delete(); return v > 0; };
+  for (const z of [CAP_Z + 0.1, 8.6, 10.5]) {
+    // Room for the 4.0 mm cross, and a slot right through to the outside.
+    for (const [x, y] of [[0, 0], [2, 0.6], [-2, -0.6], [0.5, 2], [0, 2.6], [0, -2.6]]) expect(solidAt(x, y, z)).toBe(false);
+    for (const [x, y] of [[2.6, 0], [-2.6, 0], [1.3, 1.5], [-1.3, -1.5]]) expect(solidAt(x, y, z)).toBe(true);
+  }
+  s.dispose();
 });
 
 test('normalizeSpec survives junk and clamps', () => {

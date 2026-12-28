@@ -88,16 +88,17 @@ YOU NEED
 
 PRINT
 1. Print fit-test.stl first. The switch should click into the frame, and one of the
-   three posts should push onto the stem firmly by hand. The notches count them:
-   1 is tightest, 3 is loosest. Each step is 0.05 mm of stem fit.
-2. If the middle post is not the best one, change Stem fit in the app and export again.
+   three small bridges should push onto the stem firmly by hand and stay on. The
+   grooves on top count them: 1 is tightest, 3 is loosest. Each step is 0.05 mm of
+   stem fit. Print them as they lie, without supports.
+2. If the middle bridge is not the best one, change Stem fit in the app and export again.
 3. Print the body and the button as they lie, flat side down.
    0.16 to 0.2 mm layers, 3 walls, 15% infill. The switch cavity bridges on its own.
    Block supports inside the switch cavity.
 
 ASSEMBLE
 1. Press the switch into the body, pins down, until both clips snap.
-2. Push the button onto the stem. Line up the cross.
+2. Push the button onto the stem. Line up the cross. It grips like a keycap, without glue.
 3. For a child, put a drop of glue on the stem post and on the switch rim, and let it cure.
 
 SAFETY

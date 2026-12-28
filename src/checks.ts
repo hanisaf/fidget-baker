@@ -1,7 +1,7 @@
 /** Workbench checks. Everything here is measured on the actual solids, not assumed from the spec. */
 import type { Manifold as M, ManifoldToplevel, Vec3 } from 'manifold-3d';
 import { Bag, rawMesh, type Solids } from './engine.ts';
-import { CAP_Z, MX, SWITCHES } from './switch.ts';
+import { CAP_Z, MX, POST, SWITCHES } from './switch.ts';
 
 export type Level = 'pass' | 'warn' | 'fail';
 export interface Check { id: string; title: string; level: Level; value: string; detail: string }
@@ -134,7 +134,7 @@ export function inspect(w: ManifoldToplevel, s: Solids): Report {
   // The switch housing must fit both parts, pressed or not.
   const upper = bag.add(w.Manifold.cube([MX.flange, MX.flange, MX.housingTop - 0.02], true).translate([0, 0, MX.housingTop / 2 + 0.01]));
   const lower = bag.add(w.Manifold.cube([13.9, 13.9, MX.below + MX.pins], true).translate([0, 0, -(MX.below + MX.pins) / 2]));
-  const opening = bag.add(w.Manifold.cylinder(20, 2.9, 2.9, 32).translate([0, 0, -5]));
+  const opening = bag.add(w.Manifold.cube([POST.x + 0.2, POST.y + 0.2, 20], true).translate([0, 0, 5]));
   const clash = bag.add(upper.add(lower)).intersect(base).volume()
     + bag.add(bag.add(bag.add(cap.translate([0, 0, -MX.travel])).subtract(opening)).intersect(upper)).volume();
   checks.push({ id: 'socket', title: 'Switch socket', level: clash < 0.05 ? 'pass' : 'fail', value: clash < 0.05 ? 'Fits' : 'Blocked', detail: 'Room for a standard MX-style switch, with a 1.5 mm clip-in plate and space for its pins.' });

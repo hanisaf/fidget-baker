@@ -18,6 +18,9 @@ export const MX = {
   crossY: 1.1,
 } as const;
 
+/** Outside of the post that grips the stem. It has to pass through the opening in the switch housing. */
+export const POST = { x: 6.5, y: 5, r: 1 } as const;
+
 /** Bottom of the pressed part at rest. Level with the stem post, so it prints flat without supports. */
 export const CAP_Z = 6.8;
 /** Free space kept around the moving part. */
@@ -25,7 +28,7 @@ export const CLEARANCE = 0.5;
 export const CHAMBER_DEPTH = MX.below + MX.pins + 1;
 
 export interface Fit { hole: number; stem: number }
-export const DEFAULT_FIT: Fit = { hole: 0.05, stem: 0.1 };
+export const DEFAULT_FIT: Fit = { hole: 0.05, stem: 0.05 };
 
 export interface SwitchKind {
   id: string; name: string; feel: string; color: string;

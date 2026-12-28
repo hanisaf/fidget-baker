@@ -3,7 +3,7 @@ import type { Manifold as M, ManifoldToplevel, Vec3 } from 'manifold-3d';
 import { SLOTS, type FidgetSpec, type PartId, type Slot } from './spec.ts';
 import { buildCritter, type Critter, type Part } from './critter.ts';
 import { compile, dot, type Prim, type Sdf } from './geom-math.ts';
-import { CAP_Z, CHAMBER_DEPTH, CLEARANCE, MX, type Fit } from './switch.ts';
+import { CAP_Z, CHAMBER_DEPTH, CLEARANCE, MX, POST, type Fit } from './switch.ts';
 
 export type Quality = 'thumb' | 'draft' | 'fine';
 const EDGE: Record<Quality, number> = { thumb: 1.9, draft: 1.25, fine: 0.7 };
@@ -90,17 +90,35 @@ function socket(w: ManifoldToplevel, bag: Bag, fit: Fit): M {
 
 /** Everything removed from the pressed part: room for the switch housing. */
 function capCavity(w: ManifoldToplevel, bag: Bag, fit: Fit): M {
-  const inner = MX.flange + 1.4;
-  const roof = MX.housingTop + MX.travel + 0.6;
+  const inner = CAVITY, roof = CAVITY_ROOF;
   // Rounded corners keep the walls even where a small head curves in.
   const c = inner / 2 - 2;
   const room = bag.add(w.Manifold.hull([[c, c], [-c, c], [c, -c], [-c, -c]].map(([x, y]) => bag.add(bag.add(w.Manifold.cylinder(roof - CAP_Z + 5, 2, 2, 24)).translate([x, y, CAP_Z - 5])))));
-  const post = bag.add(bag.add(w.Manifold.cylinder(roof - CAP_Z + 6, 2.8, 2.8, 48)).translate([0, 0, CAP_Z - 5.5]));
-  return bag.add(bag.add(room.subtract(post)).add(cross(w, bag, fit, CAP_Z - 1, CAP_Z + 4.1)));
+  return bag.add(room.subtract(stemPost(w, bag, fit)));
 }
-function cross(w: ManifoldToplevel, bag: Bag, fit: Fit, z0: number, z1: number): M {
-  const L = MX.crossLength + 0.05 + fit.stem;
-  return bag.add(box(w, bag, L, MX.crossX + fit.stem, z0, z1).add(box(w, bag, MX.crossY + fit.stem, L, z0, z1)));
+const CAVITY = MX.flange + 1.4;
+const CAVITY_ROOF = MX.housingTop + MX.travel + 0.6;
+
+/**
+ * The post that grips the stem. One arm of the cross runs right through it, so
+ * the two halves spring apart and hold without glue. Chosen by printing the
+ * candidates in prototypes/stem-fit: B1 won (stem fit 0.1), and a full button
+ * then fitted best at 0.05, now the default.
+ */
+function stemPost(w: ManifoldToplevel, bag: Bag, fit: Fit): M {
+  const { x, y, r } = POST, top = CAVITY_ROOF + 0.5;
+  const px = x / 2 - r, py = y / 2 - r;
+  const post = bag.add(w.Manifold.hull([[px, py], [-px, py], [px, -py], [-px, -py]].map(([a, b]) => bag.add(bag.add(w.Manifold.cylinder(top - CAP_Z, r, r, 32)).translate([a, b, CAP_Z])))));
+  return bag.add(post.subtract(bag.add(w.Manifold.union([
+    slot(w, bag, MX.crossLength + 0.1 + fit.stem, MX.crossX + fit.stem),
+    slot(w, bag, MX.crossY + fit.stem, y + 4),
+  ]))));
+}
+/** One arm of the cross, flared at the mouth: it prints on the bed, where the first layer spreads inwards. */
+function slot(w: ManifoldToplevel, bag: Bag, x: number, y: number): M {
+  const fx = x > y ? 0.1 : 0.6, fy = x > y ? 0.6 : 0.1;
+  const flare = bag.add(w.Manifold.hull([box(w, bag, x + fx, y + fy, CAP_Z - 0.01, CAP_Z + 0.2), box(w, bag, x, y, CAP_Z + 0.2, CAP_Z + 0.7)]));
+  return bag.add(box(w, bag, x, y, CAP_Z - 0.01, CAP_Z + 4.1).add(flare));
 }
 
 function finish(w: ManifoldToplevel, bag: Bag, part: Part, cuts: { above: number; remove: M[] }, q: Quality, edge: number): PartSolid {
@@ -209,8 +227,9 @@ export function rawMesh(m: M): { v: Float32Array; t: Uint32Array } {
 }
 
 /**
- * A small coupon to dial in the fit before printing the animal: one switch
- * hole at the current setting and three stem posts, a notch looser each time.
+ * Small pieces to dial in the fit before printing the animal: one switch hole
+ * at the current setting and three slices of a button, a notch looser each
+ * time. The slices print mouth down like the button, so they fit like it too.
  */
 export function buildFitTest(w: ManifoldToplevel, fit: Fit): { solid: M; dispose(): void } {
   const bag = new Bag();
@@ -220,16 +239,17 @@ export function buildFitTest(w: ManifoldToplevel, fit: Fit): { solid: M; dispose
     box(w, bag, MX.cutout + fit.hole, MX.cutout + fit.hole, -MX.plate - 0.01, 1),
     box(w, bag, 15.8, 15.8, -frameH - 1, -MX.plate),
   ]))));
-  const strip = [box(w, bag, 36, 12.5, -frameH, -frameH + 1.6, 0, 15.75)];
-  const holes: M[] = [];
+  const pieces = [block];
+  const depth = 11, top = CAVITY_ROOF + 1.8;
   [-0.05, 0, 0.05].forEach((d, i) => {
-    const x = (i - 1) * 12;
-    strip.push(bag.add(bag.add(w.Manifold.cylinder(6, 2.8, 2.8, 48)).translate([x, 17, -frameH])));
-    holes.push(bag.add(cross(w, bag, { ...fit, stem: fit.stem + d }, -frameH + 1.8, 2).translate([x, 17, 0])));
-    // One, two or three notches tell the posts apart.
-    for (let k = 0; k <= i; k++) holes.push(box(w, bag, 0.8, 1.6, -frameH - 1, 0, x - 1.5 + k * 1.5, 22));
+    const cut = [box(w, bag, CAVITY, depth + 1, CAP_Z - 1, CAVITY_ROOF)];
+    // One, two or three grooves on top tell the pieces apart.
+    for (let k = 0; k <= i; k++) cut.push(box(w, bag, 1, 7, top - 0.6, top + 1, (k - i / 2) * 2.5));
+    const bridge = bag.add(box(w, bag, CAVITY + 3, depth, CAP_Z, top).subtract(bag.add(w.Manifold.union(cut))));
+    const piece = bag.add(bridge.add(stemPost(w, bag, { ...fit, stem: fit.stem + d })));
+    pieces.push(bag.add(piece.translate([(i - 1) * (CAVITY + 7), 20, -frameH - CAP_Z])));
   });
-  const solid = bag.add(bag.add(w.Manifold.union([block, ...strip])).subtract(bag.add(w.Manifold.union(holes))));
+  const solid = bag.add(w.Manifold.union(pieces));
   return { solid, dispose: () => bag.dispose() };
 }
 
