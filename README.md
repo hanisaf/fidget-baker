@@ -11,11 +11,13 @@ npm test
 
 ## How it works
 
-1. **Design.** Start from one of 19 characters or a photo, then change it in plain words, with sliders, or both. Every version is kept in the strip at the bottom, so you can go back.
+1. **Design.** Start from one of 30 characters or a photo, then change it in plain words, with sliders, or both. Every version is kept in the strip at the bottom, so you can go back.
 2. **Workbench.** Press it with five kinds of switch, hear it, see the force curve, slice it open and take it apart. Checks measure travel, socket, wall thickness, balance, button weight, part size and supports on the real geometry.
 3. **Print.** Print the small fit test first, set the fit, then download a multi-part colour 3MF or STL files.
 
 Each animal is two parts: a body that holds the switch and a button that sits on its stem. For most animals the head is the button. For a turtle, ladybug or hedgehog it is the back.
+
+**Click counter** makes room for an NFC tag, a board and a battery. *Base* adds a cup that screws on under any animal. *Inside* hollows out the body, for Large animals that are tall enough; the rest get the base. The electronics are described in [hardware/README.md](hardware/README.md).
 
 Every design comes in three sizes. Small is worked out per character as the tightest fit that keeps solid walls around the switch, Medium is 15% bigger and Large another 15%. The switch socket and the keyring hole stay the same real size.
 
@@ -64,15 +66,22 @@ The site reads its Firebase settings from Hosting, so there are none in the code
 
 `firestore.rules` only accepts clicks on your own unblocked fidget, at most 12 a second since the last save. That stops made-up scores, but not someone playing a recording of clicks.
 
+## Order page
+
+`/order/` lets a customer pick a character, its size and colours (every one is clicky), see a rough price and send an order as an email from their own email app. It takes no payment and has no printing or switch colours. Everything there uses the 14 filament colours in `src/order/colours.ts`, so that list is the shopping list. Each new character needs a line there too.
+
+Everything to change is at the top of `src/order/quote.ts`: `ORDER_EMAIL`, where orders go (ordering is closed while it is empty), and `COSTS`, the numbers behind the price.
+
 ## Code map
 
 | File | What it does |
 |---|---|
 | `src/spec.ts` | The design spec. One table drives the sliders, validation and Claude's schema |
-| `src/presets.ts` | The 19 characters |
+| `src/presets.ts` | The 30 characters |
 | `src/critter.ts` | Turns a spec into shapes |
 | `src/engine.ts` | Solid modelling: smooth bodies, switch socket, clearance for the button |
 | `src/switch.ts` | Switch dimensions, clearances and force curves |
+| `src/counter.ts` | Room for the click counter, as a base or inside the body |
 | `src/checks.ts` | Workbench checks |
 | `src/export.ts` | STL and 3MF |
 | `src/claude.ts` | Asks Claude for a design, from the local server or the browser |

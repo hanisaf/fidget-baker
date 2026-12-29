@@ -11,7 +11,8 @@
  */
 export const SLOTS = ['main', 'light', 'accent', 'dark'] as const;
 export type Slot = (typeof SLOTS)[number];
-export type PartId = 'cap' | 'base';
+/** `cup` closes the space for the click counter: a base under the animal, or a lid in its underside. */
+export type PartId = 'cap' | 'base' | 'cup';
 
 export interface Extra {
   label: string;
@@ -43,13 +44,14 @@ export interface FidgetSpec {
   back: { width: number; depth: number; height: number };
   eyes: { type: 'dot' | 'big' | 'sleepy' | 'happy' | 'bulge'; size: number; spacing: number; height: number };
   ears: { type: 'none' | 'round' | 'pointy' | 'long' | 'floppy' | 'tufts'; size: number; spread: number; inner: boolean };
-  snout: { type: 'none' | 'nose' | 'muzzle' | 'pig' | 'beak' | 'bill' | 'trunk' | 'long' | 'human'; size: number; height: number };
+  snout: { type: 'none' | 'nose' | 'muzzle' | 'pig' | 'beak' | 'bill' | 'trunk' | 'long' | 'human' | 'dolphin'; size: number; height: number };
   face: { mouth: 'none' | 'smile' | 'cat'; cheeks: boolean; whiskers: boolean; brows: boolean };
-  topper: { type: 'none' | 'horn' | 'horns' | 'antennae' | 'mane' | 'spikes' | 'tuft' | 'bow' | 'comb' | 'crest' | 'hair' | 'pigtails'; size: number };
-  tail: { type: 'none' | 'stub' | 'long' | 'curl' | 'fluffy' | 'fluke' | 'dino' | 'dragon'; size: number };
-  limbs: { feet: 'none' | 'paws' | 'webbed' | 'hooves' | 'four' | 'claws'; arms: 'none' | 'arms' | 'wings' | 'flippers' | 'sides'; wings: 'none' | 'bat' };
-  markings: { belly: boolean; bands: boolean; type: 'none' | 'stripes' | 'spots' | 'eyepatch' | 'plates' | 'ladybug'; outfit: 'none' | 'suit' | 'dress' };
+  topper: { type: 'none' | 'horn' | 'horns' | 'antennae' | 'mane' | 'spikes' | 'tuft' | 'bow' | 'comb' | 'crest' | 'hair' | 'pigtails' | 'fin' | 'spout' | 'antenna' | 'wizard' | 'helmet'; size: number };
+  tail: { type: 'none' | 'stub' | 'long' | 'curl' | 'fluffy' | 'fluke' | 'dino' | 'dragon' | 'coil' | 'shark'; size: number };
+  limbs: { feet: 'none' | 'paws' | 'webbed' | 'hooves' | 'four' | 'claws' | 'tentacles'; arms: 'none' | 'arms' | 'wings' | 'flippers' | 'sides' | 'fins'; wings: 'none' | 'bat' };
+  markings: { belly: boolean; bands: boolean; type: 'none' | 'stripes' | 'spots' | 'eyepatch' | 'plates' | 'ladybug' | 'giraffe' | 'cheetah' | 'gills'; outfit: 'none' | 'suit' | 'dress' };
   loop: boolean;
+  counter: 'none' | 'base' | 'inside';
   extras: Extra[];
 }
 
@@ -73,10 +75,10 @@ export const GROUPS: { title: string; fields: Field[] }[] = [
       num('body.depth', 'Body depth', 30, 60, 1, 36, 'mm, front to back'),
       num('body.height', 'Body height', 13, 34, 1, 20, 'mm from the table up to where the switch sits'),
       num('body.boxy', 'Body squareness', 2, 4, 0.1, 2.4, '2 is an egg, 4 is a soft cube'),
-      en('limbs.feet', 'Feet', ['none', 'paws', 'webbed', 'hooves', 'four', 'claws'], 'four: four stubby legs, for back-press animals. claws: body coloured feet with accent claws'),
-      en('limbs.arms', 'Arms', ['none', 'arms', 'wings', 'flippers', 'sides'], 'sides: a person\'s arms hanging down, with hands. The rest are attached to the sides of the body. wings here are small folded bird wings'),
+      en('limbs.feet', 'Feet', ['none', 'paws', 'webbed', 'hooves', 'four', 'claws', 'tentacles'], 'tentacles: eight octopus arms curling out over the table, with light suckers. Use them with no arms or tail. four: four stubby legs, for back-press animals. claws: body coloured feet with accent claws'),
+      en('limbs.arms', 'Arms', ['none', 'arms', 'wings', 'flippers', 'sides', 'fins'], 'fins: a shark\'s flat side fins. sides: a person\'s arms hanging down, with hands. The rest are attached to the sides of the body. wings here are small folded bird wings'),
       en('limbs.wings', 'Big wings', ['none', 'bat'], 'bat: spread dragon or bat wings on the back, light coloured skin between body coloured bones'),
-      en('tail.type', 'Tail', ['none', 'stub', 'long', 'curl', 'fluffy', 'fluke', 'dino', 'dragon'], 'stub: pompom, curl: pig, fluffy: fox or squirrel, fluke: fish or whale, dino: thick taper, dragon: thick, curls round to the side, with accent spikes up the back'),
+      en('tail.type', 'Tail', ['none', 'stub', 'long', 'curl', 'fluffy', 'fluke', 'dino', 'dragon', 'coil', 'shark'], 'stub: pompom, curl: pig, fluffy: fox or squirrel, fluke: fish or whale, dino: thick taper, dragon: thick, curls round to the side, with accent spikes up the back, coil: snake, the body lies in thick loops with a patterned back. Use it with no feet, arms or belly. shark: upright tail fin'),
       num('tail.size', 'Tail size', 0.6, 1.6, 0.05, 1, 'scale'),
     ],
   },
@@ -99,7 +101,7 @@ export const GROUPS: { title: string; fields: Field[] }[] = [
       num('eyes.size', 'Eye size', 1.8, 6, 0.1, 2.8, 'mm radius'),
       num('eyes.spacing', 'Eye spacing', 0.2, 0.75, 0.01, 0.42, 'distance from the centre line as a fraction of half the head width'),
       num('eyes.height', 'Eye height', -0.3, 0.6, 0.01, 0.12, 'fraction of half the head height, 0 is the middle'),
-      en('snout.type', 'Snout', ['none', 'nose', 'muzzle', 'pig', 'beak', 'bill', 'trunk', 'long', 'human'], 'human: a person\'s nose, nose: small nose only, muzzle: pale rounded muzzle with a nose, beak: pointed, bill: duck, trunk: elephant, long: horse, dinosaur or crocodile'),
+      en('snout.type', 'Snout', ['none', 'nose', 'muzzle', 'pig', 'beak', 'bill', 'trunk', 'long', 'human', 'dolphin'], 'dolphin: a short rounded beak in the head colour, human: a person\'s nose, nose: small nose only, muzzle: pale rounded muzzle with a nose, beak: pointed, bill: duck, trunk: elephant, long: horse, dinosaur or crocodile'),
       num('snout.size', 'Snout size', 0.6, 1.6, 0.05, 1, 'scale'),
       num('snout.height', 'Snout position', -0.5, 0.3, 0.01, -0.18, 'fraction of half the head height'),
       en('face.mouth', 'Mouth', ['none', 'smile', 'cat'], 'raised line', 'smile'),
@@ -115,7 +117,7 @@ export const GROUPS: { title: string; fields: Field[] }[] = [
       num('ears.size', 'Ear size', 4, 15, 0.5, 8, 'mm'),
       num('ears.spread', 'Ear spread', 10, 85, 1, 40, 'degrees from the top of the head, 85 is straight out to the side'),
       bool('ears.inner', 'Inner ear colour', true, 'accent coloured'),
-      en('topper.type', 'On top', ['none', 'horn', 'horns', 'antennae', 'mane', 'spikes', 'tuft', 'bow', 'comb', 'crest', 'hair', 'pigtails'], 'hair: a person\'s short, side-swept dark hair, pigtails: a person\'s long dark hair, parted in the middle and tied at both sides with accent flowers, crest: dragon, two small ringed light horns with an accent fin between, mane: lion ruff, spikes: row down the middle, tuft: hair, comb: chicken'),
+      en('topper.type', 'On top', ['none', 'horn', 'horns', 'antennae', 'mane', 'spikes', 'tuft', 'bow', 'comb', 'crest', 'hair', 'pigtails', 'fin', 'spout', 'antenna', 'wizard', 'helmet'], 'antenna: one robot antenna with an accent ball, wizard: a pointed hat in the body colour and an accent beard, helmet: a knight, the head is the helmet with a light face opening and an accent plume, spout: a whale\'s jet of water in the accent colour, fin: a shark\'s back fin, hair: a person\'s short, side-swept dark hair, pigtails: a person\'s long dark hair, parted in the middle and tied at both sides with accent flowers, crest: dragon, two small ringed light horns with an accent fin between, mane: lion ruff, spikes: row down the middle, tuft: hair, comb: chicken'),
       num('topper.size', 'Topper size', 0.6, 1.6, 0.05, 1, 'scale'),
     ],
   },
@@ -127,13 +129,14 @@ export const GROUPS: { title: string; fields: Field[] }[] = [
       en('markings.outfit', 'Outfit', ['none', 'suit', 'dress'], 'suit: jacket lines, buttons and an accent tie. dress: a flared, button-front dress with stitching, over an accent top with a collar and ruffled cuffs. The cuffs need arms set to sides. Turn the pale belly off with it'),
       bool('markings.belly', 'Pale belly', true, 'light coloured patch on the front of the body'),
       bool('markings.bands', 'Belly bands', false, 'raised lines across the pale belly, like a dragon or crocodile'),
-      en('markings.type', 'Markings', ['none', 'stripes', 'spots', 'eyepatch', 'plates', 'ladybug'], 'eyepatch: panda, plates: turtle shell, ladybug: centre line and spots'),
+      en('markings.type', 'Markings', ['none', 'stripes', 'spots', 'eyepatch', 'plates', 'ladybug', 'giraffe', 'cheetah', 'gills'], 'gills: three slits on each side of the head, eyepatch: panda, plates: turtle shell, ladybug: centre line and spots, giraffe: large accent patches all over, cheetah: many small dark spots, tear lines under the eyes and a dark tip on a long tail'),
     ],
   },
 ];
 const SIZE: Field = en('size', 'Size', ['small', 'medium', 'large'], 'overall printed size. small is the tightest fit around the switch, each step up is 15% bigger. Change only when asked for a different overall size', 'medium');
 const LOOP: Field = bool('loop', 'Keyring loop', false, 'ring on the body for a keychain');
-export const FIELDS: Field[] = [SIZE, LOOP, ...GROUPS.flatMap((g) => g.fields)];
+const COUNTER: Field = en('counter', 'Click counter', ['none', 'base', 'inside'], 'room for an NFC tag, a circuit board and a battery. base: a screw-on base under any animal. inside: in the body, only for large, taller animals pressed on the head. Change only when asked', 'none');
+export const FIELDS: Field[] = [SIZE, LOOP, COUNTER, ...GROUPS.flatMap((g) => g.fields)];
 
 const DEFAULT_COLORS: Record<Slot, string> = { main: '#f2a65a', light: '#fff4e3', accent: '#f28b9b', dark: '#33272a' };
 

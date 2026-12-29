@@ -1,9 +1,10 @@
 /** Print files: binary STL and multi-colour 3MF, laid flat on the bed. */
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import type { Manifold as M } from 'manifold-3d';
-import { rawMesh, type Solids } from './engine.ts';
-import type { FidgetSpec, Slot } from './spec.ts';
-import { CAP_Z } from './switch.ts';
+import { CUP, INSIDE } from './counter.ts';
+import { counterOf } from './critter.ts';
+import { bedOf, partsOf, rawMesh, type PartSolid, type Solids } from './engine.ts';
+import type { FidgetSpec, PartId, Slot } from './spec.ts';
 
 export function stl(m: M, drop = 0): Uint8Array {
   const { v, t } = rawMesh(m);
@@ -20,6 +21,7 @@ export function stl(m: M, drop = 0): Uint8Array {
   return new Uint8Array(buf);
 }
 
+const partName = (s: Solids, id: PartId) => (id === 'cap' ? 'Button' : id === 'base' ? 'Body' : s.counter === 'inside' ? 'Lid' : 'Counter base');
 const esc = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const SLOT_NAMES: Record<Slot, string> = { main: 'Main', light: 'Light', accent: 'Accent', dark: 'Dark' };
 
@@ -35,9 +37,8 @@ export function threeMf(s: Solids, spec: FidgetSpec): Uint8Array {
   let id = 2;
   const items: string[] = [];
   const A = s.cap.whole.boundingBox(), B = s.base.whole.boundingBox();
-  for (const part of [s.base, s.cap]) {
-    const isCap = part.id === 'cap';
-    const label = isCap ? 'Button' : 'Body';
+  for (const part of [s.base, s.cap, ...(s.cup ? [s.cup] : [])]) {
+    const label = partName(s, part.id);
     const ids: number[] = [];
     for (const r of part.regions) {
       const { v, t } = rawMesh(r.solid);
@@ -52,8 +53,8 @@ export function threeMf(s: Solids, spec: FidgetSpec): Uint8Array {
     }
     chunks.push(`<object id="${id}" type="model" name="${esc(spec.name)} ${label}"><components>${ids.map((i) => `<component objectid="${i}"/>`).join('')}</components></object>\n`);
     // Side by side with an 8 mm gap, around the middle of a 256 mm bed.
-    const dx = isCap ? 128 + 4 - A.min[0] : 128 - 4 - B.max[0];
-    items.push(`<item objectid="${id}" transform="1 0 0 0 1 0 0 0 1 ${dx.toFixed(3)} 128 ${(isCap ? -CAP_Z : -s.ground).toFixed(3)}"/>`);
+    const dx = part.id === 'cap' ? 128 + 4 - A.min[0] : part.id === 'base' ? 128 - 4 - B.max[0] : 128 - 12 - B.max[0] + B.min[0] - part.whole.boundingBox().max[0];
+    items.push(`<item objectid="${id}" transform="1 0 0 0 1 0 0 0 1 ${dx.toFixed(3)} 128 ${(-bedOf(s, part.id)).toFixed(3)}"/>`);
     id++;
   }
   chunks.push(`</resources>\n<build>${items.join('')}</build>\n</model>`);
@@ -68,14 +69,14 @@ export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').r
 
 export function stlZip(s: Solids, spec: FidgetSpec, fitTest: Uint8Array): Uint8Array {
   const n = slug(spec.name);
+  const file = (p: PartSolid) => `${n}-${slug(partName(s, p.id))}`;
   const files: Zippable = {
-    [`${n}-body.stl`]: stl(s.base.whole, s.ground),
-    [`${n}-button.stl`]: stl(s.cap.whole, CAP_Z),
+    ...Object.fromEntries(partsOf(s).map((p) => [`${file(p)}.stl`, stl(p.whole, bedOf(s, p.id))])),
     'fit-test.stl': fitTest,
     [`${n}.fidget.json`]: strToU8(JSON.stringify(spec, null, 2)),
     'README.txt': strToU8(guide(spec)),
   };
-  for (const p of [s.base, s.cap]) for (const r of p.regions) files[`by-colour/${n}-${p.id === 'cap' ? 'button' : 'body'}-${r.slot}.stl`] = stl(r.solid, p.id === 'cap' ? CAP_Z : s.ground);
+  for (const p of partsOf(s)) for (const r of p.regions) files[`by-colour/${file(p)}-${r.slot}.stl`] = stl(r.solid, bedOf(s, p.id));
   return zipSync(files, { level: 6 });
 }
 
@@ -85,7 +86,8 @@ Made with Fidget Baker
 YOU NEED
 - 1 MX-style mechanical switch (3 or 5 pin, any colour)
 - PLA or PETG
-
+${counterOf(spec) === 'none' ? '' : `- For the click counter: a 25 mm coin NFC tag and ${counterOf(spec) === 'base' ? 'four' : 'two'} M2 x 8 screws, pan head, up to 4 mm wide
+`}
 PRINT
 1. Print fit-test.stl first. The switch should click into the frame, and one of the
    three small bridges should push onto the stem firmly by hand and stay on. The
@@ -100,7 +102,27 @@ ASSEMBLE
 1. Press the switch into the body, pins down, until both clips snap.
 2. Push the button onto the stem. Line up the cross. It grips like a keycap, without glue.
 3. For a child, put a drop of glue on the stem post and on the switch rim, and let it cure.
-
+${counterOf(spec) === 'base' ? `
+COUNTER BASE
+1. Print the counter base as it lies, open side up, without supports.
+2. Lay the tag in the round recess in the floor. It is ${CUP.floor} mm from the table there. The notch
+   is for lifting it out again. A dab of tape stops it rattling.
+3. The board and battery go on top, up to ${CUP.height} mm high and ${CUP.bay - 1} mm across. The switch pins
+   can be reached through the hole under the body.
+4. Hold the cup under the body and put the four screws in from below. They cut their own
+   thread, so stop as soon as they are snug.
+` : counterOf(spec) === 'inside' ? `
+COUNTER INSIDE
+1. Print the lid as it lies, recess up, without supports. It is the bottom slice of the animal.
+2. Lay the tag in the round recess in the lid. It is ${CUP.floor} mm from the table there.
+3. The board and battery go in the hollow, up to ${INSIDE.height} mm high and ${INSIDE.board} mm across. The switch pins
+   can be reached through it. Keep supports out of the hollow, its ceiling is sloped.
+4. Put the lid on and the two screws in from below. They cut their own thread, so stop as
+   soon as they are snug.
+` : ''}${counterOf(spec) === 'none' ? '' : `
+A swallowed coin cell can kill a child within hours. Never leave the battery uncovered or the
+screws loose around children.
+`}
 SAFETY
 Contains small parts (the switch). Not for children under 3, or for any child who still
 puts toys in their mouth. Pull hard on every part before handing it over. This design has

@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1290 620" width="1290" height="620"><title>Fidget click counter schematic</title><style>svg{background:#fff}polyline,rect,path,circle{fill:none;stroke:#1d2733;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.f{fill:#1d2733}.u{fill:#eef4fb}text{font:13px Arial,sans-serif;fill:#1d2733}.b{font-weight:bold}.n{font-size:11px;fill:#5b6775}.net{fill:#0a5ea8;font-weight:bold;font-size:12px}.h{font-size:20px;font-weight:bold}</style><rect width="1290" height="620" style="fill:#fff;stroke:none"/><polyline points="90,90 500,90"/>
+<text x="90" y="78" text-anchor="start" class="net">+3V, always on</text>
+<polyline points="90,90 90,150"/>
+<polyline points="72,150 108,150"/>
+<polyline points="81,158 99,158"/>
+<polyline points="90,158 90,190"/>
+<polyline points="90,190 90,198"/>
+<polyline points="78,198 102,198"/>
+<polyline points="82,203 98,203"/>
+<polyline points="87,208 93,208"/>
+<text x="116" y="152" text-anchor="start" class="b">BT1</text>
+<text x="116" y="168" text-anchor="start" class="">CR2032</text>
+<text x="66" y="146" text-anchor="end" class="">+</text>
+<circle cx="200" cy="90" r="3.5" class="f"/>
+<polyline points="200,90 200,136.0"/>
+<polyline points="200,144.0 200,190"/>
+<polyline points="187,136.0 213,136.0"/>
+<polyline points="187,144.0 213,144.0"/>
+<text x="218" y="136.0" text-anchor="start" class="b">C1</text>
+<text x="218" y="152.0" text-anchor="start" class="">1 µF</text>
+<polyline points="200,190 200,198"/>
+<polyline points="188,198 212,198"/>
+<polyline points="192,203 208,203"/>
+<polyline points="197,208 203,208"/>
+<circle cx="300" cy="90" r="3.5" class="f"/>
+<polyline points="300,90 300,190.0"/>
+<polyline points="300,230.0 300,330"/>
+<rect x="293" y="190.0" width="14" height="40"/>
+<text x="313" y="207.0" text-anchor="start" class="b">R1</text>
+<text x="313" y="223.0" text-anchor="start" class="">1 MΩ</text>
+<circle cx="300" cy="330" r="3.5" class="f"/>
+<polyline points="210,330 420,330"/>
+<text x="352" y="322" text-anchor="start" class="net">PRESS</text>
+<polyline points="210,330 210,376.0"/>
+<polyline points="210,384.0 210,430"/>
+<polyline points="197,376.0 223,376.0"/>
+<polyline points="197,384.0 223,384.0"/>
+<text x="192" y="376.0" text-anchor="end" class="b">C2</text>
+<text x="192" y="392.0" text-anchor="end" class="">10 nF</text>
+<polyline points="210,430 210,438"/>
+<polyline points="198,438 222,438"/>
+<polyline points="202,443 218,443"/>
+<polyline points="207,448 213,448"/>
+<polyline points="300,330 300,358"/>
+<circle cx="300" cy="361" r="3"/><circle cx="300" cy="397" r="3"/>
+<polyline points="300,394 318,362"/>
+<polyline points="300,400 300,430"/>
+<polyline points="300,430 300,438"/>
+<polyline points="288,438 312,438"/>
+<polyline points="292,443 308,443"/>
+<polyline points="297,448 303,448"/>
+<text x="326" y="376" text-anchor="start" class="b">SW1</text>
+<text x="326" y="392" text-anchor="start" class="">key switch</text>
+<rect x="440" y="190" width="160" height="270" class="u"/>
+<text x="520.0" y="370.0" text-anchor="middle" class="b">U1</text>
+<text x="520.0" y="387.0" text-anchor="middle" class="">ATtiny402</text>
+<polyline points="420,330 440,330"/>
+<text x="447" y="334" text-anchor="start" class="">PA6</text>
+<text x="435" y="325" text-anchor="end" class="n">2</text>
+<polyline points="420,420 440,420"/>
+<text x="447" y="424" text-anchor="start" class="">PA0</text>
+<text x="435" y="415" text-anchor="end" class="n">6</text>
+<circle cx="415" cy="420" r="5"/>
+<text x="405" y="424" text-anchor="end" class="">TP1  UPDI</text>
+<polyline points="500,190 500,90"/>
+<text x="506" y="184" text-anchor="start" class="n">1</text>
+<text x="500" y="207" text-anchor="middle" class="">VDD</text>
+<polyline points="500,460 500,470"/>
+<polyline points="500,470 500,478"/>
+<polyline points="488,478 512,478"/>
+<polyline points="492,483 508,483"/>
+<polyline points="497,488 503,488"/>
+<text x="506" y="474" text-anchor="start" class="n">8</text>
+<text x="500" y="454" text-anchor="middle" class="">GND</text>
+<polyline points="600,220 620,220"/>
+<text x="593" y="224" text-anchor="end" class="">PA7</text>
+<text x="605" y="215" text-anchor="start" class="n">3</text>
+<polyline points="600,330 620,330"/>
+<text x="593" y="334" text-anchor="end" class="">PA1</text>
+<text x="605" y="325" text-anchor="start" class="n">4</text>
+<polyline points="600,380 620,380"/>
+<text x="593" y="384" text-anchor="end" class="">PA2</text>
+<text x="605" y="375" text-anchor="start" class="n">5</text>
+<polyline points="600,430 620,430"/>
+<text x="593" y="434" text-anchor="end" class="">PA3</text>
+<text x="605" y="425" text-anchor="start" class="n">7</text>
+<circle cx="625" cy="430" r="5"/>
+<text x="635" y="434" text-anchor="start" class="">TP2  spare</text>
+<polyline points="620,220 860,220"/>
+<text x="626" y="212" text-anchor="start" class="net">NFC_PWR</text>
+<polyline points="620,330 860,330"/>
+<text x="626" y="346" text-anchor="start" class="net">SDA</text>
+<polyline points="620,380 860,380"/>
+<text x="626" y="396" text-anchor="start" class="net">SCL</text>
+<circle cx="700" cy="220" r="3.5" class="f"/>
+<circle cx="700" cy="330" r="3.5" class="f"/>
+<polyline points="700,220 700,255.0"/>
+<polyline points="700,295.0 700,330"/>
+<rect x="693" y="255.0" width="14" height="40"/>
+<text x="713" y="272.0" text-anchor="start" class="b">R2</text>
+<text x="713" y="288.0" text-anchor="start" class="">10 kΩ</text>
+<circle cx="770" cy="220" r="3.5" class="f"/>
+<circle cx="770" cy="380" r="3.5" class="f"/>
+<polyline points="770,220 770,255.0"/>
+<polyline points="770,295.0 770,330"/>
+<rect x="763" y="255.0" width="14" height="40"/>
+<text x="783" y="272.0" text-anchor="start" class="b">R3</text>
+<text x="783" y="288.0" text-anchor="start" class="">10 kΩ</text>
+<polyline points="770,330 770,380"/>
+<circle cx="830" cy="220" r="3.5" class="f"/>
+<polyline points="830,220 830,90 900,90"/>
+<polyline points="900,90 900,111.0"/>
+<polyline points="900,119.0 900,140"/>
+<polyline points="887,111.0 913,111.0"/>
+<polyline points="887,119.0 913,119.0"/>
+<text x="918" y="111.0" text-anchor="start" class="b">C3</text>
+<text x="918" y="127.0" text-anchor="start" class="">100 nF</text>
+<polyline points="900,140 900,148"/>
+<polyline points="888,148 912,148"/>
+<polyline points="892,153 908,153"/>
+<polyline points="897,158 903,158"/>
+<rect x="880" y="190" width="150" height="270" class="u"/>
+<text x="955.0" y="370.0" text-anchor="middle" class="b">U2</text>
+<text x="955.0" y="387.0" text-anchor="middle" class="">NT3H2111</text>
+<polyline points="860,220 880,220"/>
+<text x="887" y="224" text-anchor="start" class="">VCC</text>
+<text x="875" y="215" text-anchor="end" class="n">6</text>
+<polyline points="860,330 880,330"/>
+<text x="887" y="334" text-anchor="start" class="">SDA</text>
+<text x="875" y="325" text-anchor="end" class="n">5</text>
+<polyline points="860,380 880,380"/>
+<text x="887" y="384" text-anchor="start" class="">SCL</text>
+<text x="875" y="375" text-anchor="end" class="n">3</text>
+<polyline points="860,430 880,430"/>
+<text x="887" y="434" text-anchor="start" class="">FD</text>
+<text x="875" y="425" text-anchor="end" class="n">4</text>
+<polyline points="855,425 865,435"/>
+<polyline points="855,435 865,425"/>
+<polyline points="1030,220 1050,220"/>
+<text x="1023" y="224" text-anchor="end" class="">LA</text>
+<text x="1035" y="215" text-anchor="start" class="n">1</text>
+<polyline points="1030,380 1050,380"/>
+<text x="1023" y="384" text-anchor="end" class="">LB</text>
+<text x="1035" y="375" text-anchor="start" class="n">8</text>
+<polyline points="1030,430 1050,430"/>
+<text x="1023" y="434" text-anchor="end" class="">VOUT</text>
+<text x="1035" y="425" text-anchor="start" class="n">7</text>
+<polyline points="1045,425 1055,435"/>
+<polyline points="1045,435 1055,425"/>
+<polyline points="955,460 955,470"/>
+<polyline points="955,470 955,478"/>
+<polyline points="943,478 967,478"/>
+<polyline points="947,483 963,483"/>
+<polyline points="952,488 958,488"/>
+<text x="961" y="474" text-anchor="start" class="n">2</text>
+<text x="955" y="454" text-anchor="middle" class="">VSS</text>
+<polyline points="1050,220 1190,220 1190,252"/>
+<polyline points="1050,380 1190,380 1190,348"/>
+<circle cx="1095" cy="220" r="3.5" class="f"/>
+<circle cx="1095" cy="380" r="3.5" class="f"/>
+<polyline points="1095,220 1095,296.0"/>
+<polyline points="1095,304.0 1095,380"/>
+<polyline points="1082,296.0 1108,296.0"/>
+<polyline points="1082,304.0 1108,304.0"/>
+<text x="1113" y="296.0" text-anchor="start" class="b">C4</text>
+<text x="1113" y="312.0" text-anchor="start" class="">trim</text>
+<path d="M1190 252 a12 12 0 0 1 0 24 a12 12 0 0 1 0 24 a12 12 0 0 1 0 24 a12 12 0 0 1 0 24"/>
+<text x="1210" y="292" text-anchor="start" class="b">L1</text>
+<text x="1210" y="308" text-anchor="start" class="">board</text>
+<text x="1210" y="323" text-anchor="start" class="">antenna</text>
+<text x="40" y="40" text-anchor="start" class="h">Fidget click counter</text>
+<text x="40" y="535" text-anchor="start" class="">NFC_PWR is a processor pin. It is on only while a total is being saved, because U2 draws about 160 µA whenever VCC is on.</text>
+<text x="40" y="555" text-anchor="start" class="">A phone powers U2 through L1, so the last saved total can be read with NFC_PWR off or the battery dead.</text>
+<text x="40" y="575" text-anchor="start" class="">C4 is chosen by measuring a finished board with its battery and shield in place. A crossing without a dot is not a connection.</text>
+<text x="40" y="595" text-anchor="start" class="">TP3 (+3V) and TP4 (GND) sit beside TP1 for programming.</text></svg>

@@ -11,7 +11,7 @@ const CASES = (['small', 'medium', 'large'] as const).flatMap((size) => PRESETS.
 export async function suite(part: number, of: number) {
   const w = await wasm();
   for (const { id, spec } of CASES.filter((_, i) => i % of === part)) test(`${id} is printable at ${spec.size} size`, () => {
-    const s = buildSolids(w, { ...spec, loop: spec.size === 'small' }, DEFAULT_FIT, 'draft');
+    const s = buildSolids(w, { ...spec, loop: spec.size === 'small', counter: spec.size === 'large' ? 'inside' : 'base' }, DEFAULT_FIT, 'draft');
     const r = inspect(w, s);
     if (process.env.SHOW) console.log('#', id, spec.size, r.size.map((x) => x.toFixed(0)).join('x'), `${(r.grams.cap + r.grams.base).toFixed(0)}g`, r.checks.filter((c) => c.level !== 'pass').map((c) => `${c.level.toUpperCase()} ${c.id}: ${c.value}`).join(' | '), 'walls', r.checks.find((c) => c.id === 'walls')!.value);
     expect(r.checks.filter((c) => c.level === 'fail')).toEqual([]);

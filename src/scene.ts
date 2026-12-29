@@ -67,7 +67,7 @@ export class Stage {
   private cam = new THREE.PerspectiveCamera(30, 1, 1, 1200);
   private controls: OrbitControls;
   private mats = palette();
-  private parts: Record<PartId, THREE.Group> = { cap: new THREE.Group(), base: new THREE.Group() };
+  private parts: Record<PartId, THREE.Group> = { cap: new THREE.Group(), base: new THREE.Group(), cup: new THREE.Group() };
   private housing = new THREE.Group();
   private stem = new THREE.Group();
   private stemMat = new THREE.MeshStandardMaterial({ roughness: 0.45 });
@@ -75,10 +75,11 @@ export class Stage {
   private grid: THREE.GridHelper;
   private thin = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: '#ff2f5b', size: 7, sizeAttenuation: false, depthTest: false }));
   private ground = -20;
-  private bounds = { cap: new THREE.Box3(), base: new THREE.Box3() };
-  private pose = { lift: 0, switchLift: 0, side: 0 };
+  private bounds = { cap: new THREE.Box3(), base: new THREE.Box3(), cup: new THREE.Box3() };
+  private pose = { lift: 0, switchLift: 0, bodyLift: 0, side: 0 };
   private goal: THREE.Vector3 | null = null;
   view: View = 'whole';
+  private far = false;
   travel = 0;
   onPress: (down: boolean) => void = () => {};
   onFrame: (dt: number) => void = () => {};
@@ -98,9 +99,11 @@ export class Stage {
     (this.grid.material as THREE.Material).transparent = true;
     (this.grid.material as THREE.Material).opacity = 0.6;
     this.thin.renderOrder = 9; this.thin.visible = false;
+    // Only markers: the pointer goes straight through them, and with no points set yet they cannot be hit-tested.
+    this.thin.raycast = () => {};
     this.buildSwitch();
     this.parts.cap.add(this.thin);
-    this.scene.add(this.parts.cap, this.parts.base, this.housing, this.stem, this.floor, this.grid);
+    this.scene.add(this.parts.cap, this.parts.base, this.parts.cup, this.housing, this.stem, this.floor, this.grid);
 
     this.controls = new OrbitControls(this.cam, this.r.domElement);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, enablePan: false, minDistance: 55, maxDistance: 420, maxPolarAngle: Math.PI * 0.62 });
@@ -111,7 +114,7 @@ export class Stage {
       const b = this.r.domElement.getBoundingClientRect();
       at.set((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2);
       ray.setFromCamera(at, this.cam);
-      const hit = ray.intersectObjects([this.parts.cap, this.parts.base], true).find((h) => (h.object as THREE.Mesh).isMesh);
+      const hit = ray.intersectObjects(Object.values(this.parts), true).find((h) => (h.object as THREE.Mesh).isMesh);
       return !!hit && hit.object.parent === this.parts.cap && this.view === 'whole';
     };
     const el = this.r.domElement;
@@ -165,7 +168,7 @@ export class Stage {
     this.thin.visible = show;
   }
   setMeshes(meshes: MeshData[], ground: number, whole: boolean) {
-    for (const id of ['cap', 'base'] as const) {
+    for (const id of ['cap', 'base', 'cup'] as const) {
       const g = this.parts[id];
       for (const c of [...g.children]) if (c !== this.thin) { g.remove(c); (c as THREE.Mesh).geometry.dispose(); }
       const box = new THREE.Box3();
@@ -185,13 +188,19 @@ export class Stage {
 
   private frame(dt: number) {
     this.onFrame(dt);
-    const goal = this.view === 'exploded' ? { lift: 26, switchLift: 13, side: 0 } : this.view === 'bed' ? { lift: 0, switchLift: 0, side: 1 } : { lift: 0, switchLift: 0, side: 0 };
+    // With a counter base, everything above it moves up to show what goes inside.
+    const up = this.bounds.cup.isEmpty() ? 0 : 16;
+    // Three parts spread out need more room, so step back, and return afterwards.
+    const far = up > 0 && this.view !== 'whole';
+    if (far !== this.far) { this.far = far; this.goal = this.cam.position.clone().setLength(far ? 235 : 164); }
+    const goal = this.view === 'exploded' ? { lift: 26 + up, switchLift: 13 + up, bodyLift: up, side: 0 } : { lift: 0, switchLift: 0, bodyLift: 0, side: this.view === 'bed' ? 1 : 0 };
     const k = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1 - Math.exp(-dt * 9);
-    for (const key of ['lift', 'switchLift', 'side'] as const) this.pose[key] += (goal[key] - this.pose[key]) * k;
-    const { lift, switchLift, side } = this.pose, { cap, base } = this.bounds;
+    for (const key of ['lift', 'switchLift', 'bodyLift', 'side'] as const) this.pose[key] += (goal[key] - this.pose[key]) * k;
+    const { lift, switchLift, bodyLift, side } = this.pose, { cap, base, cup } = this.bounds;
     const x = this.view === 'whole' ? this.travel : 0;
     this.parts.cap.position.set(side * (4 - cap.min.x), 0, lift - x + side * (this.ground - CAP_Z));
-    this.parts.base.position.x = side * (-4 - base.max.x);
+    this.parts.base.position.set(side * (-4 - base.max.x), 0, base.isEmpty() ? 0 : bodyLift + side * (this.ground - base.min.z));
+    if (!cup.isEmpty()) this.parts.cup.position.set(0, side * (Math.min(base.min.y, cap.min.y) - 8 - cup.max.y), 0);
     this.housing.position.z = switchLift;
     this.stem.position.z = switchLift - x;
     this.housing.visible = this.stem.visible = side < 0.05;

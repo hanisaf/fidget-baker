@@ -6,6 +6,7 @@ import { Engine } from './engine-client.ts';
 import type { Check, Report } from './checks.ts';
 import { slug } from './export.ts';
 import { designFromPalette, paletteFromPixels, reviseOffline } from './offline.ts';
+import { counterOf, fitsInside } from './critter.ts';
 import { PRESETS } from './presets.ts';
 import { Snapper, Stage, type View } from './scene.ts';
 import { play, sound } from './sound.ts';
@@ -183,12 +184,22 @@ function fieldControl(f: Field): HTMLElement | null {
 }
 
 const dims = h('p', { className: 'hint' });
-function showSize() { if (S.report) dims.textContent = `${S.report.size.map((x) => x.toFixed(0)).join(' × ')} mm, about ${(S.report.grams.cap + S.report.grams.base).toFixed(0)} g. Small is the tightest fit around the switch, and each step up is 15% bigger.`; }
+function showSize() { if (S.report) dims.textContent = `${S.report.size.map((x) => x.toFixed(0)).join(' × ')} mm, about ${(S.report.grams.cap + S.report.grams.base + S.report.grams.cup).toFixed(0)} g. Small is the tightest fit around the switch, and each step up is 15% bigger.`; }
+const COUNTER_HINT = {
+  none: 'Adds room for an NFC tag, a board and a battery.',
+  base: 'A screw-on base for a 25 mm coin tag, a 32 mm board and a battery. It fits every animal.',
+  inside: 'In the body, for a 25 mm coin tag, a 26 mm board and a battery. The underside of the animal is the lid.',
+  small: 'This only fits inside at Large size, so the base is used for now.',
+  low: 'This animal is too low to fit it inside, so it uses the base.',
+};
 function sizeSection() {
   showSize();
   return h('section', null, h('h2', null, 'Size'),
     segmented<Size>('Size', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], S.spec.size, (v) => { if (v !== S.spec.size) { setSpec({ ...S.spec, size: v }, `${pretty(v)} size`); render(); } }), dims,
-    toggle('Keyring loop', S.spec.loop, (v) => { setSpec({ ...S.spec, loop: v }, v ? 'Keyring loop' : 'No loop'); render(); }));
+    toggle('Keyring loop', S.spec.loop, (v) => { setSpec({ ...S.spec, loop: v }, v ? 'Keyring loop' : 'No loop'); render(); }),
+    h('h2', null, 'Click counter'),
+    segmented<FidgetSpec['counter']>('Click counter', [['none', 'Off'], ['base', 'Base'], ['inside', 'Inside']], S.spec.counter, (v) => { if (v !== S.spec.counter) { setSpec({ ...S.spec, counter: v }, v === 'none' ? 'No counter' : v === 'base' ? 'Counter base' : 'Counter inside'); render(); } }),
+    h('p', { className: 'hint' }, COUNTER_HINT[S.spec.counter === 'inside' && !fitsInside(S.spec) ? (fitsInside({ ...S.spec, size: 'large' }) ? 'small' : 'low') : S.spec.counter]));
 }
 
 // ---------- design ----------
@@ -219,7 +230,7 @@ async function colourMatch() {
   const { colors } = await pixels(S.photo);
   S.requests = [];
   S.reply = { text: 'Started from the closest animal in your photo’s colours. Adjust the shape below.', error: false };
-  setSpec({ ...designFromPalette(S.animal, colors), size: S.spec.size }, 'Photo colours');
+  setSpec({ ...designFromPalette(S.animal, colors), size: S.spec.size, counter: S.spec.counter }, 'Photo colours');
   render();
 }
 async function askClaude(body: Record<string, unknown>, busy: string): Promise<{ reply: string; design: FidgetSpec }> {
@@ -240,7 +251,7 @@ async function designPhoto() {
     const r = await askClaude({ photo: S.photo, request: S.photoNote }, 'Looking at your photo and sketching a design. This can take a minute.');
     S.requests = S.photoNote ? [S.photoNote] : [];
     S.reply = { text: r.reply, error: false };
-    setSpec({ ...r.design, size: S.spec.size }, 'From photo');
+    setSpec({ ...r.design, size: S.spec.size, counter: S.spec.counter }, 'From photo');
   } catch (e) { S.reply = { text: (e as Error).message, error: true }; }
   render();
 }
@@ -326,7 +337,7 @@ function designPanel(): HTMLElement[] {
 
   return [
     h('section', null, h('h2', null, 'Start with a character'),
-      h('div', { className: 'presets' }, PRESETS.map((p) => h('button', { type: 'button', title: p.spec.concept, 'data-preset': p.id, onclick: () => { S.requests = []; S.reply = { text: p.spec.concept, error: false }; S.photo = null; setSpec({ ...structuredClone(p.spec), size: S.spec.size }, p.spec.name); render(); } },
+      h('div', { className: 'presets' }, PRESETS.map((p) => h('button', { type: 'button', title: p.spec.concept, 'data-preset': p.id, onclick: () => { S.requests = []; S.reply = { text: p.spec.concept, error: false }; S.photo = null; setSpec({ ...structuredClone(p.spec), size: S.spec.size, counter: S.spec.counter }, p.spec.name); render(); } },
         presetThumbs.has(p.id) ? h('img', { src: presetThumbs.get(p.id)!, alt: '' }) : h('i', { style: `background:${p.spec.colors[p.spec.capColor]}` }), h('span', null, pretty(p.spec.species)))))),
     h('section', null, h('h2', null, 'Or start from a photo'), drop, file, ...photoTools),
     ...[connectSection()].filter((x) => x !== null),
@@ -422,7 +433,7 @@ function printPanel(): HTMLElement[] {
   return [
     sizeSection(),
     h('section', null, h('h2', null, 'What you will print'),
-      r ? h('dl', null, ...[['Size', r.size.map((x) => x.toFixed(0)).join(' × ') + ' mm'], ['Filament', `about ${(r.grams.cap + r.grams.base).toFixed(0)} g, ${r.metres.toFixed(1)} m`], ['Time', `very roughly ${(r.minutes / 60).toFixed(1)} hours in one colour`], ['Also needed', '1 MX-style switch']].flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b)])) : null,
+      r ? h('dl', null, ...[['Size', r.size.map((x) => x.toFixed(0)).join(' × ') + ' mm'], ['Filament', `about ${(r.grams.cap + r.grams.base + r.grams.cup).toFixed(0)} g, ${r.metres.toFixed(1)} m`], ['Time', `very roughly ${(r.minutes / 60).toFixed(1)} hours in one colour`], ['Also needed', counterOf(S.spec) === 'none' ? '1 MX-style switch' : `1 MX-style switch, a 25 mm coin NFC tag, ${counterOf(S.spec) === 'base' ? 'four' : 'two'} M2 × 8 screws`]].flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b)])) : null,
       bad.map(checkRow)),
     h('section', null, h('h2', null, 'First, test the fit'),
       h('p', null, 'Printers vary by about a tenth of a millimetre, and the stem needs to be tighter than that. This small print has one switch hole and three bridges with a stem post inside, marked with 1, 2 or 3 grooves. Bridge 2 matches the setting below, and each step is 0.05 mm.'),
@@ -437,7 +448,8 @@ function printPanel(): HTMLElement[] {
       button('Download STL files', () => void exportFile('stl'), '', { disabled: blocked }),
       h('p', { className: 'hint' }, 'One colour, plus the split colours, the fit test and printing notes.')),
     h('section', null, h('h2', null, 'Put it together'),
-      h('ol', null, h('li', null, 'Print flat side down: 0.2 mm layers, 3 walls, 15% infill. Block supports inside the switch cavity.'), h('li', null, 'Push the switch into the body, pins down, until it snaps.'), h('li', null, 'Push the button onto the stem, lining up the cross. It grips like a keycap, without glue.'), h('li', null, 'For a child, glue the button to the stem and the switch to the body.')),
+      h('ol', null, h('li', null, 'Print flat side down: 0.2 mm layers, 3 walls, 15% infill. Block supports inside the switch cavity.'), h('li', null, 'Push the switch into the body, pins down, until it snaps.'), h('li', null, 'Push the button onto the stem, lining up the cross. It grips like a keycap, without glue.'), h('li', null, 'For a child, glue the button to the stem and the switch to the body.'),
+        counterOf(S.spec) === 'none' ? null : h('li', null, `Lay the tag in the recess of the ${counterOf(S.spec) === 'base' ? 'counter base, put the board and battery on top, and screw the base' : 'lid, put the board and battery in the hollow, and screw the lid'} on from below. Never leave a coin cell where a child can reach it.`)),
       h('p', { className: 'safety' }, 'The switch is a small part. Not for children under 3 or anyone who still puts toys in their mouth. Tug hard on every part before you hand it over.')),
     h('section', null, h('h2', null, 'Keep the design'), h('div', { className: 'row' },
       button('Save design file', () => download(JSON.stringify(S.spec, null, 2), `${slug(S.spec.name)}.fidget.json`, 'application/json')), h('label', { className: 'key', htmlFor: 'json' }, 'Open design file'), jsonIn)),

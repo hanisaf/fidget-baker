@@ -1,8 +1,9 @@
 /** Solid modelling: turns primitives into watertight parts with a working switch socket. */
 import type { Manifold as M, ManifoldToplevel, Vec3 } from 'manifold-3d';
 import { SLOTS, type FidgetSpec, type PartId, type Slot } from './spec.ts';
-import { buildCritter, type Critter, type Part } from './critter.ts';
+import { buildCritter, counterOf, type Critter, type Part } from './critter.ts';
 import { compile, dot, type Prim, type Sdf } from './geom-math.ts';
+import { counterParts, CUP_HEIGHT, insideParts } from './counter.ts';
 import { CAP_Z, CHAMBER_DEPTH, CLEARANCE, MX, POST, type Fit } from './switch.ts';
 
 export type Quality = 'thumb' | 'draft' | 'fine';
@@ -10,7 +11,11 @@ const EDGE: Record<Quality, number> = { thumb: 1.9, draft: 1.25, fine: 0.7 };
 const SEG: Record<Quality, number> = { thumb: 16, draft: 24, fine: 40 };
 
 export interface PartSolid { id: PartId; whole: M; regions: { slot: Slot; solid: M }[]; droppedVolume: number }
-export interface Solids { cap: PartSolid; base: PartSolid; ground: number; dispose(): void }
+/** `ground` is the table. `bed` is the underside of the body, which is higher when a counter base or lid goes under it. */
+export interface Solids { cap: PartSolid; base: PartSolid; cup: PartSolid | null; counter: FidgetSpec['counter']; ground: number; bed: number; dispose(): void }
+export const partsOf = (s: Solids): PartSolid[] => [s.cap, s.base, ...(s.cup ? [s.cup] : [])];
+/** The height each part rests at when it is printed. */
+export const bedOf = (s: Solids, id: PartId) => (id === 'cap' ? CAP_Z : id === 'base' ? s.bed : s.ground);
 export interface MeshData { part: PartId; slot: Slot; positions: Float32Array; normals: Float32Array; indices: Uint32Array }
 
 /** WASM objects are not garbage collected, so every intermediate goes in a bag. */
@@ -75,6 +80,8 @@ function box(w: ManifoldToplevel, bag: Bag, sx: number, sy: number, z0: number, 
   return bag.add(bag.add(w.Manifold.cube([sx, sy, z1 - z0], true)).translate([x, y, (z0 + z1) / 2]));
 }
 
+/** Width of the space below the plate, for the clips and pins. */
+const CHAMBER = 15.8;
 /** Everything removed from the body so an MX switch drops in from above and clips. */
 function socket(w: ManifoldToplevel, bag: Bag, fit: Fit): M {
   const hole = MX.cutout + fit.hole;
@@ -82,7 +89,7 @@ function socket(w: ManifoldToplevel, bag: Bag, fit: Fit): M {
   return bag.add(w.Manifold.union([
     box(w, bag, pocket, pocket, 0, 12),
     box(w, bag, hole, hole, -MX.plate - 0.01, 0.01),
-    box(w, bag, 15.8, 15.8, -CHAMBER_DEPTH, -MX.plate),
+    box(w, bag, CHAMBER, CHAMBER, -CHAMBER_DEPTH, -MX.plate),
     // Slots for a switch puller or a flat screwdriver.
     box(w, bag, 5, pocket + 2.6, 0, 12),
   ]));
@@ -179,7 +186,27 @@ export function buildSolids(w: ManifoldToplevel, spec: FidgetSpec, fit: Fit, q: 
       return -Math.min(gap, gap - Math.min(0, out) - MIN_RIM);
     }, { min: lo, max: hi }, edge * 0.85));
     const base = finish(w, bag, critter.base, { above: critter.ground, remove: [socket(w, bag, fit), cut] }, q, edge);
-    return { cap, base, ground: critter.ground, dispose: () => bag.dispose() };
+    const dispose = () => bag.dispose();
+    const counter = counterOf(spec);
+    if (counter === 'none') return { cap, base, cup: null, counter, ground: critter.ground, bed: critter.ground, dispose };
+    if (counter === 'inside') {
+      const { hollow, lidHoles, joint } = insideParts(w, bag, critter.ground, CHAMBER);
+      const above = (m: M) => bag.add(bag.add(m.trimByPlane([0, 0, 1], joint)).subtract(hollow));
+      const below = (m: M) => bag.add(bag.add(m.trimByPlane([0, 0, -1], -joint)).subtract(lidHoles));
+      const part = (id: PartId, cut: (m: M) => M): PartSolid => ({
+        id, whole: cut(base.whole), droppedVolume: id === 'base' ? base.droppedVolume : 0,
+        regions: base.regions.map((r) => ({ slot: r.slot, solid: cut(r.solid) })).filter((r) => r.solid.volume() > 0.01),
+      });
+      return { cap, base: part('base', above), cup: part('cup', below), counter, ground: critter.ground, bed: joint, dispose };
+    }
+    const c = counterParts(w, bag, base.whole, critter.ground, { side: CHAMBER, bottom: -CHAMBER_DEPTH });
+    const standing: PartSolid = { ...base, whole: bag.add(bag.add(base.whole.add(c.foot)).subtract(c.holes)) };
+    // The foot takes the body colour, around whatever was already there.
+    const added = bag.add(c.foot.subtract(base.whole));
+    const slots = base.regions.some((r) => r.slot === critter.base.color) ? base.regions : [...base.regions, { slot: critter.base.color, solid: added }];
+    standing.regions = slots.map((r) => ({ slot: r.slot, solid: bag.add((r.slot === critter.base.color && r.solid !== added ? bag.add(r.solid.add(added)) : r.solid).subtract(c.holes)) }));
+    const cup: PartSolid = { id: 'cup', whole: c.cup, regions: [{ slot: critter.base.color, solid: c.cup }], droppedVolume: 0 };
+    return { cap, base: standing, cup, counter, ground: c.joint - CUP_HEIGHT, bed: c.joint, dispose };
   } catch (e) {
     bag.dispose();
     throw e;
@@ -190,7 +217,7 @@ export function buildSolids(w: ManifoldToplevel, spec: FidgetSpec, fit: Fit, q: 
 export function toMeshes(s: Solids, section: number | null = null): MeshData[] {
   const out: MeshData[] = [];
   const bag = new Bag();
-  for (const part of [s.cap, s.base]) for (const r of part.regions) {
+  for (const part of partsOf(s)) for (const r of part.regions) {
     const m = section === null ? r.solid : bag.add(r.solid.trimByPlane([-1, 0, 0], -section));
     if (m.isEmpty()) continue;
     const mesh = bag.add(m.calculateNormals(42)).getMesh();

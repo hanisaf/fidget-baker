@@ -3,9 +3,10 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { wasm } from './helpers.ts';
 import { PRESETS } from '../src/presets.ts';
 import { normalizeSpec, specJsonSchema } from '../src/spec.ts';
-import { scaleFor } from '../src/critter.ts';
+import { counterOf, scaleFor } from '../src/critter.ts';
 import { buildFitTest, buildSolids } from '../src/engine.ts';
 import { stl, stlZip, threeMf } from '../src/export.ts';
+import { inspect } from '../src/checks.ts';
 import { DEFAULT_FIT, CAP_Z } from '../src/switch.ts';
 import { paletteFromPixels, reviseOffline } from '../src/offline.ts';
 import { checkKey, design, keyClient } from '../src/claude.ts';
@@ -144,4 +145,46 @@ test('a key typed into the page goes to Anthropic only, and bad keys are explain
   expect(seen[0]).toMatchObject({ key: 'Bearer sk-ant-test', direct: 'true' });
   await expect(checkKey(keyClient('sk-ant-test', { fetch: answer(401, error('authentication_error')) }))).rejects.toThrow('did not accept that key');
   await expect(checkKey(keyClient('sk-ant-test', { fetch: answer(404, error('not_found_error')) }))).rejects.toThrow('cannot use');
+});
+
+test('the counter base goes under any animal and leaves the rest alone', () => {
+  for (const id of ['cat', 'turtle'] as const) {
+    const spec = PRESETS.find((p) => p.id === id)!.spec;
+    const plain = buildSolids(w, spec, DEFAULT_FIT, 'thumb'), s = buildSolids(w, { ...spec, counter: 'base' }, DEFAULT_FIT, 'thumb');
+    const report = inspect(w, s);
+    expect(report.checks.filter((c) => c.level === 'fail')).toEqual([]);
+    expect(report.checks.find((c) => c.id === 'counter')!.level).toBe('pass');
+    expect(plain.cup).toBeNull();
+    expect(s.cap.whole.volume()).toBeCloseTo(plain.cap.whole.volume(), 3);
+    expect(s.cup!.whole.boundingBox().max[2]).toBeCloseTo(s.base.whole.boundingBox().min[2], 3);
+    expect(s.cup!.whole.boundingBox().min[2]).toBeCloseTo(s.ground, 3);
+    // Colours still add up, and each part is one piece.
+    for (const p of [s.base, s.cup!]) {
+      expect(p.regions.reduce((a, r) => a + r.solid.volume(), 0)).toBeCloseTo(p.whole.volume(), 0);
+      const pieces = p.whole.decompose(); expect(pieces.length).toBe(1); pieces.forEach((m) => m.delete());
+    }
+    const zip = Object.keys(unzipSync(stlZip(s, { ...spec, counter: 'base' }, new Uint8Array())));
+    expect(zip.filter((f) => f.endsWith('-counter-base.stl')).length).toBe(1);
+    const xml = strFromU8(unzipSync(threeMf(s, spec))['3D/3dmodel.model']);
+    expect([...xml.matchAll(/<item /g)].length).toBe(3);
+    plain.dispose(); s.dispose();
+  }
+});
+
+test('the counter goes inside large, tall animals and under the rest', () => {
+  const spec = (id: string, size: 'medium' | 'large') => ({ ...PRESETS.find((p) => p.id === id)!.spec, size, counter: 'inside' as const });
+  expect(counterOf(spec('cat', 'large'))).toBe('inside');
+  expect(counterOf(spec('cat', 'medium'))).toBe('base');
+  expect(counterOf(spec('turtle', 'large'))).toBe('base');
+  const s = buildSolids(w, spec('professor', 'large'), DEFAULT_FIT, 'thumb');
+  expect(s.counter).toBe('inside');
+  const checks = inspect(w, s).checks;
+  expect(checks.filter((c) => c.level === 'fail')).toEqual([]);
+  expect(checks.find((c) => c.id === 'counter')!.level).toBe('pass');
+  // Body and lid meet flat, and each is one piece.
+  expect(s.base.whole.boundingBox().min[2]).toBeCloseTo(s.bed, 3);
+  expect(s.cup!.whole.boundingBox().max[2]).toBeCloseTo(s.bed, 3);
+  for (const p of [s.base, s.cup!]) { const pieces = p.whole.decompose(); expect(pieces.length).toBe(1); pieces.forEach((m) => m.delete()); }
+  expect(Object.keys(unzipSync(stlZip(s, spec('professor', 'large'), new Uint8Array())))).toContain('professor-safadi-lid.stl');
+  s.dispose();
 });
